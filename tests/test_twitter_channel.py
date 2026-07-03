@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 
-from unittest.mock import patch, Mock
+from unittest.mock import Mock, patch
 
 from agent_reach.channels.twitter import TwitterChannel
 
@@ -163,7 +163,9 @@ def test_unauthenticated_twitter_cli_does_not_block_working_opencli():
     ), patch.object(
         TwitterChannel, "_check_opencli",
         return_value=("ok", "OpenCLI 可用（复用浏览器登录态）"),
-    ), patch.object(TwitterChannel, "_check_bird", return_value=None):
+    ), patch.object(TwitterChannel, "_check_xquik_api", return_value=None), patch.object(
+        TwitterChannel, "_check_bird", return_value=None
+    ):
         status, msg = channel.check()
     assert status == "ok"
     assert channel.active_backend == "OpenCLI"
@@ -177,8 +179,39 @@ def test_all_warn_falls_back_to_first_warn():
     ), patch.object(
         TwitterChannel, "_check_opencli",
         return_value=("warn", "扩展未连接"),
+    ), patch.object(
+        TwitterChannel, "_check_xquik_api",
+        return_value=("warn", "Xquik API 未配置"),
     ), patch.object(TwitterChannel, "_check_bird", return_value=None):
         status, msg = channel.check()
     assert status == "warn"
     assert channel.active_backend == "twitter-cli"
     assert "未认证" in msg
+
+
+def test_xquik_api_backend_ok_when_key_is_configured(monkeypatch):
+    channel = TwitterChannel()
+    monkeypatch.setenv("XQUIK_API_KEY", "test-key")
+    status, msg = channel._check_xquik_api()
+    assert status == "ok"
+    assert "Xquik API" in msg
+    assert "test-key" not in msg
+
+
+def test_xquik_api_backend_warns_without_key(monkeypatch):
+    channel = TwitterChannel()
+    monkeypatch.delenv("XQUIK_API_KEY", raising=False)
+    result = channel._check_xquik_api()
+    assert result is None
+
+
+def test_xquik_api_backend_can_be_preferred_by_config(monkeypatch):
+    channel = TwitterChannel()
+    monkeypatch.setenv("XQUIK_API_KEY", "test-key")
+    with patch.object(TwitterChannel, "_check_twitter_cli", return_value=None), patch.object(
+        TwitterChannel, "_check_opencli", return_value=None
+    ), patch.object(TwitterChannel, "_check_bird", return_value=None):
+        status, msg = channel.check({"twitter_backend": "Xquik API"})
+    assert status == "ok"
+    assert channel.active_backend == "Xquik API"
+    assert "Xquik API" in msg

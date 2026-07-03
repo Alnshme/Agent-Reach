@@ -1,14 +1,17 @@
 # -*- coding: utf-8 -*-
-"""Twitter/X — check if twitter-cli or bird CLI is available."""
+"""Twitter/X — check if twitter-cli, Xquik, or bird CLI is available."""
+
+import os
+
+from agent_reach.probe import probe_command
 
 from .base import Channel
-from agent_reach.probe import probe_command
 
 
 class TwitterChannel(Channel):
     name = "twitter"
     description = "Twitter/X 推文"
-    backends = ["twitter-cli", "OpenCLI", "bird CLI (legacy)"]
+    backends = ["twitter-cli", "OpenCLI", "Xquik API", "bird CLI (legacy)"]
     tier = 1
 
     def can_handle(self, url: str) -> bool:
@@ -31,6 +34,8 @@ class TwitterChannel(Channel):
                 result = self._check_twitter_cli()
             elif backend == "OpenCLI":
                 result = self._check_opencli()
+            elif backend == "Xquik API":
+                result = self._check_xquik_api()
             elif backend == "bird CLI (legacy)":
                 result = self._check_bird()
             else:
@@ -55,6 +60,15 @@ class TwitterChannel(Channel):
             "或：\n"
             "  uv tool install twitter-cli"
         )
+
+    def _check_xquik_api(self):
+        """Probe Xquik API configuration without printing or validating the key."""
+        if os.environ.get("XQUIK_API_KEY"):
+            return "ok", (
+                "Xquik API 可用。已检测到 XQUIK_API_KEY，可用于 Twitter/X "
+                "搜索和读取工作流。"
+            )
+        return None
 
     def _check_twitter_cli(self):
         """探测 twitter-cli。返回 None 表示未安装，否则返回 (status, message)。
